@@ -19,8 +19,36 @@
   const byId = id => all().find(c => c.id === id);
   const byKey = k => all().find(c => c.k === k);
   const slug = k => 'u-' + k.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const b64bytes = b => { const bin = atob(b); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  /* fichiers .js du dossier pdf-perso/ : PDFR_REG("id","base64") ou PDFR_TR("id",[pages]) */
+  async function readJs(file) {
+    const t = await file.text();
+    let m = t.match(/PDFR_REG\(\s*"([^"]+)"\s*,\s*"([A-Za-z0-9+\/=\s]*)"\s*\)/);
+    if (m) return { kind: 'pdf', id: m[1], bytes: b64bytes(m[2].replace(/\s+/g, '')) };
+    m = t.match(/PDFR_TR\(\s*("[^"]+")\s*,\s*([\s\S]*)\)\s*;?\s*$/);
+    if (m) return { kind: 'tr', id: JSON.parse(m[1]), pages: JSON.parse(m[2]) };
+    throw new Error(file.name + ' : fichier non reconnu (ni PDF, ni fichier de l’appli)');
+  }
+  const TKEY = 'jade-localtr';
+  const trUsers = () => { try { return JSON.parse(localStorage.getItem(TKEY)) || {}; } catch (e) { return {}; } };
+  async function addTr(file) {
+    const r = await readJs(file); if (r.kind !== 'tr') throw new Error(file.name + ' n’est pas une traduction');
+    TR[r.id] = r.pages; let saved = true;
+    try { await idbPut('tr:' + r.id, JSON.stringify(r.pages)); } catch (e) { saved = false; }
+    const u = trUsers(); u[r.id] = { d: new Date().toISOString(), saved }; try { localStorage.setItem(TKEY, JSON.stringify(u)); } catch (e) { }
+    return { id: r.id, saved };
+  }
+  const isJs = f => /\.js$/i.test(f.name);
+  const isTrJs = f => /\.tr\.js$/i.test(f.name);
+  const idFromName = n => n.replace(/\.tr\.js$|\.js$|\.pdf$/i, '').replace(/\s*\(\d+\)$/, '').trim();
   async function addLocal(file, k) {
-    const buf = await file.arrayBuffer();
+    if (isTrJs(file)) return addTr(file);
+    let buf;
+    if (isJs(file)) {
+      const r = await readJs(file); if (r.kind !== 'pdf') return addTr(file);
+      buf = r.bytes.buffer; if (!k) { const c = CAT.find(c => c.id === r.id); if (c) k = c.k; }
+    } else buf = await file.arrayBuffer();
+    if (!k) throw new Error(file.name + ' : article inconnu');
     const head = new Uint8Array(buf.slice(0, 5)); if (String.fromCharCode(...head) !== '%PDF-') throw new Error(file.name + ' n’est pas un PDF');
     const cat = CAT.find(c => c.k === k); const id = cat ? cat.id : slug(k);
     LOCALB[id] = new Uint8Array(buf.slice(0));
@@ -81,6 +109,7 @@
   async function getTr(c) {
     if (!c.tr) return null;
     if (!TR[c.id]) { for (const dir of dirs(c)) { try { await script(BASE + dir + c.id + '.tr.js'); break; } catch (e) { } } }
+    if (!TR[c.id]) { const t = await idbGet('tr:' + c.id); if (t) { try { TR[c.id] = JSON.parse(t); } catch (e) { } } }
     return TR[c.id] || null;
   }
 
@@ -194,8 +223,8 @@
     const pp = R.box.querySelector('#pp');
     pp.innerHTML = `<div class="msg"><h3 style="margin-top:0">Le PDF n’est pas dans cette version de l’application</h3>
       <p>Pour les articles sous droits, la version publique ne contient pas le PDF. Tu peux ouvrir ta propre copie : elle reste dans ce navigateur (rien n’est envoyé en ligne) et tes annotations s’y accrochent.</p>
-      <p><label class="b2 pri" style="display:inline-block">Choisir le PDF sur mon appareil<input type="file" accept="application/pdf,.pdf" hidden></label></p>
-      <p class="small" style="color:var(--mute)">Fichier attendu : ${esc(c.label)}.</p></div>`;
+      <p><label class="b2 pri" style="display:inline-block">Choisir le PDF sur mon appareil<input type="file" hidden></label></p>
+      <p class="small" style="color:var(--mute)">Fichier attendu : ${esc(c.label)} (le PDF, ou le fichier ${esc(c.id)}.js du dossier pdf-perso).</p></div>`;
     pp.querySelector('input').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       try { await addLocal(f, c.k); } catch (err) { alertBox(err.message); return; }
@@ -423,5 +452,5 @@
   }
   addEventListener('resize', () => { clearTimeout(window.__pdfrT); window.__pdfrT = setTimeout(layout, 250); });
 
-  window.PDFR = { open, close, byKey, byId, list: all, count: id => annots(id).length, addLocal, removeLocal, hasLocal };
+  window.PDFR = { open, close, byKey, byId, list: all, count: id => annots(id).length, addLocal, addTr, removeLocal, hasLocal, idFromName, hasTr: id => !!trUsers()[id] };
 })();
