@@ -11,8 +11,26 @@
   const saveAll = o => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { alertBox('Impossible d’enregistrer : stockage du navigateur plein ou bloqué.'); } };
   const annots = id => loadAll()[id] || [];
   const setAnnots = (id, list) => { const o = loadAll(); o[id] = list; saveAll(o); };
-  const byId = id => CAT.find(c => c.id === id);
-  const byKey = k => CAT.find(c => c.k === k);
+  const UKEY = 'jade-localpdf';
+  const users = () => { try { return JSON.parse(localStorage.getItem(UKEY)) || {}; } catch (e) { return {}; } };
+  const setUsers = o => { try { localStorage.setItem(UKEY, JSON.stringify(o)); } catch (e) { } };
+  const userEntry = (id, u) => ({ id, k: u.k, label: u.k, kind: 'perso', licType: 'perso', licName: 'Ma copie personnelle', lic: 'Ma copie personnelle (gardée sur cet appareil) · ' + (u.name || ''), lang: '', tr: false, pass: (window.PDFR_PASSFOR ? window.PDFR_PASSFOR(u.k) : []) || [] });
+  const all = () => CAT.concat(Object.entries(users()).filter(([id, u]) => !CAT.some(c => c.k === u.k)).map(([id, u]) => userEntry(id, u)));
+  const byId = id => all().find(c => c.id === id);
+  const byKey = k => all().find(c => c.k === k);
+  const slug = k => 'u-' + k.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  async function addLocal(file, k) {
+    const buf = await file.arrayBuffer();
+    const head = new Uint8Array(buf.slice(0, 5)); if (String.fromCharCode(...head) !== '%PDF-') throw new Error(file.name + ' n’est pas un PDF');
+    const cat = CAT.find(c => c.k === k); const id = cat ? cat.id : slug(k);
+    LOCALB[id] = new Uint8Array(buf.slice(0));
+    let saved = true; try { await idbPut(id, buf); } catch (e) { saved = false; }
+    const u = users(); u[id] = { k, name: file.name, d: new Date().toISOString(), saved }; setUsers(u);
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
+    return { id, saved };
+  }
+  async function removeLocal(id) { await idbDel(id); delete LOCALB[id]; const u = users(); delete u[id]; setUsers(u); }
+  const hasLocal = id => !!users()[id];
 
   /* ---------- chargement des scripts (fonctionne aussi en file://) ---------- */
   const loaded = {};
@@ -39,7 +57,8 @@
   function idb() {
     return new Promise((ok, ko) => {
       if (!window.indexedDB) return ko(new Error('no idb'));
-      const r = indexedDB.open('jade-pdf', 1);
+      let r; try { r = indexedDB.open('jade-pdf', 1); } catch (e) { return ko(e); }
+      setTimeout(() => ko(new Error('idb timeout')), 4000);
       r.onupgradeneeded = () => r.result.createObjectStore('f');
       r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
     });
@@ -83,7 +102,7 @@
   #pdfr .row.tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
   #pdfr .pg{position:relative;background:#fff;box-shadow:0 1px 6px #0003;max-width:100%}
   #pdfr .pg canvas{display:block;width:100%;height:100%}
-  #pdfr .pg .ov{position:absolute;inset:0;touch-action:pan-y}
+  #pdfr .pg .ov{position:absolute;inset:0;touch-action:auto}
   #pdfr.m-hl .pg .ov,#pdfr.m-note .pg .ov{cursor:crosshair;touch-action:none}
   #pdfr .pn{position:absolute;top:-14px;left:0;font-size:12px;color:var(--mute,#5a6878)}
   #pdfr .hl{position:absolute;mix-blend-mode:multiply;opacity:.55;border-radius:2px;cursor:pointer}
@@ -175,13 +194,11 @@
     const pp = R.box.querySelector('#pp');
     pp.innerHTML = `<div class="msg"><h3 style="margin-top:0">Le PDF n’est pas dans cette version de l’application</h3>
       <p>Pour les articles sous droits, la version publique ne contient pas le PDF. Tu peux ouvrir ta propre copie : elle reste dans ce navigateur (rien n’est envoyé en ligne) et tes annotations s’y accrochent.</p>
-      <p><label class="b2 pri" style="display:inline-block">Choisir le PDF sur mon ordinateur<input type="file" accept="application/pdf" hidden></label></p>
+      <p><label class="b2 pri" style="display:inline-block">Choisir le PDF sur mon appareil<input type="file" accept="application/pdf,.pdf" hidden></label></p>
       <p class="small" style="color:var(--mute)">Fichier attendu : ${esc(c.label)}.</p></div>`;
     pp.querySelector('input').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
-      const buf = await f.arrayBuffer();
-      LOCALB[c.id] = new Uint8Array(buf.slice(0));
-      try { await idbPut(c.id, buf); } catch (err) { /* stockage refusé : la copie reste ouverte pour cette session */ }
+      try { await addLocal(f, c.k); } catch (err) { alertBox(err.message); return; }
       const id = c.id; close(); open(id);
     };
   }
@@ -388,7 +405,7 @@
       if (x.dataset.x === 'txt') download(R.c.id + '-notes.md', notesText(R.c.id));
       if (x.dataset.x === 'copy') { const t = notesText(R.c.id); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { x.textContent = 'Copié ✓'; }, () => { x.textContent = 'Copie refusée par le navigateur'; }); return; }
       if (x.dataset.x === 'all') download('annotations-soutenance.json', JSON.stringify(loadAll(), null, 1), 'application/json');
-      if (x.dataset.x === 'forget') { idbDel(R.c.id); delete LOCALB[R.c.id]; const id = R.c.id; close(); open(id); return; }
+      if (x.dataset.x === 'forget') { removeLocal(R.c.id); const id = R.c.id; close(); open(id); return; }
       ed.remove();
     };
     ed.querySelector('input').onchange = async e => {
@@ -406,5 +423,5 @@
   }
   addEventListener('resize', () => { clearTimeout(window.__pdfrT); window.__pdfrT = setTimeout(layout, 250); });
 
-  window.PDFR = { open, close, byKey, byId, list: () => CAT, count: id => annots(id).length };
+  window.PDFR = { open, close, byKey, byId, list: all, count: id => annots(id).length, addLocal, removeLocal, hasLocal };
 })();

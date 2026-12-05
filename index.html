@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Soutenance MP et poids</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#163d6b"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,600;7..72,700&display=swap" rel="stylesheet">
 <style>
@@ -70,6 +71,8 @@ details{background:var(--card);border:1px solid var(--line);border-radius:12px;p
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:16px}.gal img{width:100%;height:auto;border-radius:8px;background:#fff;border:1px solid var(--line)}
 .lvl-rouge{border-left:6px solid var(--bad)}.lvl-orange{border-left:6px solid var(--tks)}.lvl-jaune{border-left:6px solid #e6b800}
 .hidden{display:none!important}
+.ftog{display:none}#inst{margin:0 0 10px;background:var(--tks);color:#fff;border:0}
+@media(max-width:760px){header{padding:10px 12px 0}header h1{font-size:21px;margin-bottom:6px}header p{display:none}nav{flex-wrap:wrap;gap:6px;padding-bottom:10px;overflow:visible}nav a{padding:6px 11px;min-height:38px;border-radius:999px;background:#ffffff22;font-size:14px}nav a.on{background:#fff;color:#152030}main{padding:14px 12px}.chip{white-space:normal}main table{display:block;overflow-x:auto}.ftog{display:block;width:100%}.filters.closed>label,.filters.closed>#fr{display:none}.dhead{flex-wrap:wrap}}
 @media(max-width:760px){.split{grid-template-columns:1fr}.filters{position:static;max-height:none}.fig{min-height:640px}}
 @media(prefers-reduced-motion:no-preference){.q,.item{transition:border-color .15s}}
 </style>
@@ -78,6 +81,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:12px;p
 <header>
 <h1>Mobilisations passives et prise de poids du nouveau-né</h1>
 <p>Ta salle de révision pour les 30 minutes de questions : 42 documents surlignés, 16 PDF annotables, 126 questions de jury avec réponses et sources, tes chiffres clés et tes figures.</p>
+<button class="btn" id="inst" hidden>Installer l’appli sur ce téléphone</button>
 <nav id="nav">
 <a href="#accueil">Accueil</a><a href="#articles">Articles</a><a href="#questions">Questions du jury</a><a href="#resultats">Résultats</a><a href="#figures">Mes figures</a><a href="#litterature">Littérature</a><a href="#pdf">Mes PDF</a><a href="#glossaire">Glossaire</a><a href="#vigilance">À corriger</a>
 </nav>
@@ -118,17 +122,32 @@ const KEY=[['514','références dans 4 bases (+2 bibliographies)'],['35 / 31','a
 
 const art=k=>D.arts.find(a=>a.k===k);
 const pdfOf=k=>window.PDFR?PDFR.byKey(k):null;
+window.PDFR_PASSFOR=k=>{const a=D&&D.arts.find(x=>x.k===k);return a&&a.pass?a.pass.map(p=>({p:p.p,c:p.c,t:p.t})):[]};
 const pdfBtn=k=>{const c=pdfOf(k);return c?`<button class="btn" data-pdf="${c.id}" style="color:var(--ink)">📄 Lire le PDF${c.pass.length?' (surligné)':''}</button>`:''};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pdf],[data-pdfp]');if(!b||!window.PDFR)return;e.preventDefault();e.stopPropagation();if(dlg.open)dlg.close();
  if(b.dataset.pdfp!=null)PDFR.open(b.dataset.pdfid,{pass:+b.dataset.pdfp});else PDFR.open(b.dataset.pdf)},true);
-function pdfs(){const L=PDFR.list();const LC={cc:'grn',free:'',rights:'red'};
+function pdfs(){const L=PDFR.list();const LC={cc:'grn',free:'',rights:'red',perso:'tks'};
+ const keys=[...D.arts.map(a=>a.k),...D.lit.map(l=>l.k)].filter((k,i,a)=>a.indexOf(k)===i).sort((a,b)=>a.localeCompare(b));
+ const guess=n=>{const f=n.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,' ');let best='',sc=0;keys.forEach(k=>{const w=k.normalize('NFKD').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').split(/\s+/).filter(Boolean);const yr=w.find(x=>/^\d{4}[a-z]?$/.test(x));const au=w.filter(x=>!/^\d/.test(x)&&x.length>1);let s=0;if(au.some(a=>(' '+f+' ').includes(' '+a+' ')||(a.length>3&&f.includes(a))))s+=2;if(yr&&f.includes(yr.slice(0,4)))s+=1;if(yr&&/[a-z]$/.test(yr)&&f.includes(yr))s+=.5;if(s>sc){sc=s;best=k}});return sc>=2?best:''};
  app.innerHTML=`<h2>Mes PDF : lire, voir les passages surlignés, annoter</h2>
- <p class="muted" style="max-width:80ch">Chaque PDF s’ouvre avec les passages repérés dans l’appli surlignés directement sur la page, avec le même code couleur que les fiches. Tu peux y ajouter tes propres surlignages et notes : ils sont enregistrés dans ce navigateur, et « Exporter » en fait une sauvegarde. Les articles en persan et en coréen ont une traduction française page par page.</p>
+ <p class="muted" style="max-width:80ch">Chaque PDF s’ouvre avec les passages repérés dans l’appli surlignés directement sur la page, avec le même code couleur que les fiches. Tu peux y ajouter tes propres surlignages et notes : ils restent dans ce navigateur, et « Exporter » en fait une sauvegarde.</p>
+ <section class="card" style="border-left:6px solid var(--tks);margin:12px 0 18px"><h3>Ajouter mes PDF personnels</h3>
+ <p class="small" style="margin-top:0">Choisis un ou plusieurs PDF sur ce téléphone ou cet ordinateur (articles payants, versions sous droits…). Ils restent sur cet appareil, rien n’est envoyé en ligne. Je les relie à l’article d’après le nom du fichier : vérifie la correspondance avant d’enregistrer.</p>
+ <label class="btn pri" style="display:inline-flex;align-items:center">Choisir des PDF<input type="file" id="upf" accept="application/pdf,.pdf" multiple hidden></label>
+ <div id="upl"></div></section>
  <div class="legend small" style="margin:6px 0 14px">${Object.entries(CAT).map(([c,l])=>`<span class="chip"><mark class="m-${c}">${l}</mark></span>`).join('')}</div>
- <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))">${L.map(c=>`<article class="card"><div class="chips">${tag(c.licName,LC[c.licType])}${c.kind==='art'?tag('Essai inclus'):tag('Littérature')}${c.tr?tag('Traduction FR ('+c.lang+')','tks'):''}</div>
+ <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))">${L.map(c=>`<article class="card"><div class="chips">${tag(c.licName,LC[c.licType])}${c.kind==='art'?tag('Essai inclus'):c.kind==='lit'?tag('Littérature'):''}${c.tr?tag('Traduction FR ('+c.lang+')','tks'):''}${c.licType!=='perso'&&PDFR.hasLocal(c.id)?tag('Ma copie sur cet appareil','tks'):''}</div>
  <h3 style="margin:10px 0 4px">${esc(c.label)}</h3><p class="small muted" style="margin:0 0 10px">${c.pass.length} passage${c.pass.length>1?'s':''} repéré${c.pass.length>1?'s':''} · ${PDFR.count(c.id)} annotation${PDFR.count(c.id)>1?'s':''} à toi</p>
- <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-pdf="${c.id}">Ouvrir</button>${art(c.k)?`<button class="btn" data-k="${esc(c.k)}" id="f-${c.id}">Fiche</button>`:''}</div></article>`).join('')}</div>
- <details style="margin-top:18px"><summary>Droits d’auteur : ce que tu peux mettre en ligne</summary><p>Vert (licence CC BY) : tu peux les publier, en citant la source. Gris (accès gratuit, licence non précisée) et rouge (sous droits) : garde-les pour toi. Sur GitHub, ils sont dans le dossier <code>pdf-perso/</code>, à ne pas déposer dans un dépôt public. Sur un site public sans ce dossier, le bouton « Ouvrir » te propose de charger ta propre copie depuis ton ordinateur : elle reste dans ton navigateur.</p></details>`;
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-pdf="${c.id}">Ouvrir</button>${art(c.k)?`<button class="btn" data-k="${esc(c.k)}" id="f-${c.id}">Fiche</button>`:''}${PDFR.hasLocal(c.id)?`<button class="btn" data-rm="${c.id}">Retirer ma copie</button>`:''}</div></article>`).join('')}</div>
+ <details style="margin-top:18px"><summary>Droits d’auteur : ce que tu peux mettre en ligne</summary><p>Vert (licence CC BY) : tu peux les publier, en citant la source. Gris (accès gratuit, licence non précisée), rouge (sous droits) et orange (tes copies) : garde-les pour toi. Dans le zip GitHub, les gris et rouges sont dans <code>pdf-perso/</code>, à ne pas déposer dans un dépôt public. Sur un site public, ajoute-les plutôt ici avec « Choisir des PDF » : ils restent sur ton appareil.</p></details>`;
+ const up=$('#upf'),ul=$('#upl');let files=[];
+ up.onchange=()=>{files=[...up.files];if(!files.length)return;
+  ul.innerHTML=`<div class="scroll" style="margin-top:12px"><table><tr><th>Fichier</th><th>Article</th></tr>${files.map((f,i)=>{const g=guess(f.name);return `<tr><td class="small" style="word-break:break-all">${esc(f.name)}</td><td><select data-i="${i}"><option value="">— choisir —</option>${keys.map(k=>`<option ${k===g?'selected':''}>${esc(k)}</option>`).join('')}<option value="__new">Autre article (nom du fichier)</option></select></td></tr>`}).join('')}</table></div><p><button class="btn pri" id="ups">Enregistrer sur cet appareil</button> <span id="upm" class="small" role="status"></span></p>`;
+  $('#ups').onclick=async()=>{const sel=[...ul.querySelectorAll('select')];let ok=0,bad=[];$('#upm').textContent='Enregistrement…';
+   for(const s of sel){const f=files[+s.dataset.i];let k=s.value;if(!k){bad.push(f.name+' (aucun article choisi)');continue}if(k==='__new')k=f.name.replace(/\.pdf$/i,'');
+    try{const r=await PDFR.addLocal(f,k);ok++;if(!r.saved)bad.push(f.name+' : ouvert pour cette session seulement (stockage refusé par le navigateur)')}catch(e){bad.push(e.message)}}
+   pdfs();$('#upl').innerHTML=`<p class="small" role="status">${ok} PDF ajouté${ok>1?'s':''}.${bad.length?' Problèmes : '+bad.map(esc).join(' ; '):''}</p>`}};
+ app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{await PDFR.removeLocal(b.dataset.rm);pdfs()});
  app.querySelectorAll('[id^="f-"]').forEach(b=>b.onclick=()=>openArt(b.dataset.k))}
 const tag=(t,c='')=>`<span class="chip ${c}">${esc(t)}</span>`;
 function badges(a){let h='';
@@ -173,7 +192,7 @@ const SORTS={fam:'Type de comparaison',year:'Année (récent d’abord)',n:'Effe
 const val=(a,f)=>f==='doute'?(a.status!=='Inclus'?'':a.doute?'Données douteuses':'Données jugées fiables'):f==='eff'?(EFF[a.eff]||[''])[0]:a[f]||'';
 function articles(){
  const opts=f=>[...new Set(D.arts.map(a=>val(a,f)).filter(Boolean))].sort();
- app.innerHTML=`<div class="split"><aside class="filters card"><label>Rechercher (nom, mot, chiffre…)<input type="search" id="fq" value="${esc(st.q)}" placeholder="ex. vagal, huile, Iran, IGF"></label>
+ app.innerHTML=`<div class="split"><aside class="filters card ${matchMedia('(max-width:760px)').matches&&!st.fopen?'closed':''}"><button class="btn ftog" id="ftg">Filtres et tri ▾</button><label>Rechercher (nom, mot, chiffre…)<input type="search" id="fq" value="${esc(st.q)}" placeholder="ex. vagal, huile, Iran, IGF"></label>
  ${SELS.map(([k,l,f])=>`<label>${l}<select data-f="${k}"><option value="">Tous</option>${opts(f).map(o=>`<option ${st[k]===o?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`).join('')}
  <label>Trier par<select id="fs">${Object.entries(SORTS).map(([k,l])=>`<option value="${k}" ${st.sort===k?'selected':''}>${l}</option>`).join('')}</select></label><button class="btn" id="fr">Réinitialiser</button></aside>
  <section><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h2 id="cnt"></h2><div class="legend small">${Object.entries(D.fams).map(([k,l])=>`<span class="chip"><i style="width:10px;height:10px;border-radius:2px;background:${famC(k)}"></i>${esc(l.split(' (')[0])}</span>`).join('')}</div></div><div class="list" id="lst"></div></section></div>`;
@@ -184,6 +203,7 @@ function articles(){
   $('#lst').innerHTML=L.map(a=>`<button class="item" data-k="${esc(a.k)}"><span class="bar" style="background:${a.status==='Inclus'?famC(a.fam):'var(--line)'}"></span><span><b>${esc(a.k)}</b> <span class="muted small">${a.ref?'['+a.ref+'] · ':''}${esc(a.country||'')}${a.n?' · n = '+esc(a.n):''}</span><br><span class="small">${esc(a.status==='Inclus'?a.iv+' — '+a.res:a.role2)}</span><span class="meta">${badges(a)}</span></span><span class="num">${a.diff!=null?(a.diff>0?'+':'')+fr(a.diff)+'<br><span class="small muted">'+a.unit+'</span>':''}</span></button>`).join('')||'<p class="muted">Aucun document ne correspond : élargis les filtres.</p>';};
  app.querySelectorAll('select[data-f]').forEach(s=>s.onchange=()=>{st[s.dataset.f]=s.value;upd()});
  $('#fq').oninput=e=>{st.q=e.target.value;upd()};$('#fs').onchange=e=>{st.sort=e.target.value;upd()};
+ $('#ftg').onclick=()=>{st.fopen=!st.fopen;app.querySelector('.filters').classList.toggle('closed')};
  $('#fr').onclick=()=>{SELS.forEach(([k])=>st[k]='');st.q='';st.sort='fam';articles()};
  $('#lst').onclick=e=>{const b=e.target.closest('.item');if(b)openArt(b.dataset.k)};upd();
 }
@@ -240,10 +260,11 @@ function resultats(){
 }
 
 /* ---------- Figures ---------- */
-function figures(){
- app.innerHTML=`<h2>Les figures de ton article, et quoi en dire</h2><div class="gal">${D.myfigs.map(f=>`<figure class="card" style="margin:0"><img loading="lazy" src="img/${f.f}" alt="${esc(f.t)}"><figcaption><h3 style="margin-top:10px">${esc(f.t)}</h3><p class="small" style="margin:0"><b>À dire :</b> ${esc(f.say)}</p></figcaption></figure>`).join('')}</div>
+const figSrc=f=>(window.FIGS&&FIGS[f])||'img/'+f;
+function figures(){if(!window.FIGS&&!figures.tried){figures.tried=1;app.innerHTML='<p class="muted">Chargement des figures…</p>';const sc=document.createElement('script');sc.src='figs.js';sc.onload=sc.onerror=()=>{if(location.hash==='#figures')figures()};document.head.appendChild(sc);return}
+ app.innerHTML=`<h2>Les figures de ton article, et quoi en dire</h2><div class="gal">${D.myfigs.map(f=>`<figure class="card" style="margin:0"><img src="${figSrc(f.f)}" alt="${esc(f.t)}"><figcaption><h3 style="margin-top:10px">${esc(f.t)}</h3><p class="small" style="margin:0"><b>À dire :</b> ${esc(f.say)}</p></figcaption></figure>`).join('')}</div>
  <h2 style="margin-top:30px">Tes 21 graphiques complémentaires (PDF « Graphiques du mémoire »)</h2><p class="muted">Bleu = MP seules ; orange = TKS. Rond = favorable significatif ; carré = favorable NS ; triangle = défavorable NS ; contour seul ou hachures = essai incertain. Bons candidats pour tes diapositives de réserve.</p>
- <div class="gal">${D.graphs.map(f=>`<figure class="card" style="margin:0"><img loading="lazy" src="img/${f.f}" alt="${esc(f.t)}"><figcaption><h3 style="margin-top:10px">${esc(f.t)}</h3><p class="small muted" style="margin:0">${esc(f.d)}</p></figcaption></figure>`).join('')}</div>`;
+ <div class="gal">${D.graphs.map(f=>`<figure class="card" style="margin:0"><img src="${figSrc(f.f)}" alt="${esc(f.t)}"><figcaption><h3 style="margin-top:10px">${esc(f.t)}</h3><p class="small muted" style="margin:0">${esc(f.d)}</p></figcaption></figure>`).join('')}</div>`;
 }
 
 /* ---------- Littérature ---------- */
@@ -271,6 +292,9 @@ function vigil(){app.innerHTML=`<h2>À corriger avant le dépôt, ou à savoir d
 const VIEWS={accueil:home,articles,questions,resultats,figures,litterature:litt,glossaire:gloss,vigilance:vigil,pdf:pdfs};
 function route(){const h=location.hash.slice(1);const v=VIEWS[h]?h:'accueil';document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));if(dlg.open)dlg.close();VIEWS[v]();window.scrollTo(0,0)}
 addEventListener('hashchange',route);
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude\.ai|claudeusercontent/.test(location.host)){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+let instEv=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;$('#inst').hidden=false});
+$('#inst').onclick=async()=>{if(!instEv)return;instEv.prompt();try{await instEv.userChoice}catch(e){}instEv=null;$('#inst').hidden=true};
 try{D=JSON.parse(document.getElementById('data').textContent);route()}catch(e){app.innerHTML='<p>Impossible de charger les données.</p>'}
 }
 </script>
